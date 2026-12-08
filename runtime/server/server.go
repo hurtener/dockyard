@@ -259,6 +259,9 @@ func New(info Info, opts *Options) (*Server, error) {
 		WebsiteURL:  info.WebsiteURL,
 		Icons:       sdkIcons(info.Icons),
 	}, sdkOpts)
+	// Registered first so it runs innermost: it needs the SDK's
+	// *CallToolResult before responseSemanticsMiddleware re-encodes it.
+	mcpSrv.AddReceivingMiddleware(toolErrorClassMiddleware(log))
 	mcpSrv.AddReceivingMiddleware(createdTaskResultMiddleware())
 	mcpSrv.AddReceivingMiddleware(responseSemanticsMiddleware(info, opts))
 	s := &Server{

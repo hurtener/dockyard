@@ -39,6 +39,10 @@ func (e *ArgumentError) Error() string {
 // reports true for any ArgumentError.
 func (e *ArgumentError) Unwrap() error { return ErrInvalidArguments }
 
+// ErrorClass reports the error as an invalid argument, so a host knows the
+// same call fails again until its arguments change.
+func (e *ArgumentError) ErrorClass() string { return string(server.ErrorClassInvalidArgument) }
+
 // handlerRuntime is the per-tool production handler runtime. It validates
 // incoming arguments at the catalog edge, runs the typed handler, hardens the
 // content/structuredContent split (RFC §6.3), and detects oversized or

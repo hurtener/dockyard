@@ -7230,3 +7230,52 @@ A removed key can remain trusted during an outage until this deadline. The
 operator selects a window consistent with its revocation requirements. No
 background refresh worker, production client, or new observability protocol is
 introduced.
+
+---
+
+## D-207 — A handler error can carry its error class to the host
+
+**Date:** 2026-12-08
+**Status:** Settled (unreleased).
+**Where it lives:** `runtime/server.ErrorClass` / `ClassifiedError` /
+`ClassifyError`, the `tools/call` receiving middleware in
+`runtime/server/tool_error.go`, the `_meta` shape in
+`internal/protocolcodec/tool_error.go`; RFC §6.3.
+
+**Why.** The SDK turns a handler's returned error into an `isError` result
+with the error text as its only content. A host cannot tell from that text
+whether calling again could work, so a host with a retry policy has to guess.
+Harbor, the reference client, treats an unclassified tool error as transient
+and retried a server's permanent "not found" four times per call. Servers built
+on Dockyard already know the difference (a typed `not_found` versus a
+throttled request) but had no way to say it on the wire.
+
+**The decision.** A handler error that implements `ErrorClass() string` —
+found anywhere in its chain with `errors.As` — and reports one of eight classes
+(`invalid_argument`, `validation`, `authorization`, `not_found`, `conflict`,
+`tool_domain`, `transient`, `provider_unavailable`) adds
+`_meta.harbor.error = {class, message}` to the error result. `message` is the
+error text, identical to the content. The method returns a plain string so an
+application's own error type opts in without importing Dockyard.
+`server.ClassifyError` attaches a class to any error. The builder's
+`*tool.ArgumentError` reports `invalid_argument`.
+
+The class is added by one receiving middleware registered innermost, where the
+SDK's `*CallToolResult` still holds the handler's error (`GetError`); every
+tool registration path goes through it, and both lifecycles keep the key when
+results are re-encoded. An unknown class is logged at Warn and sent
+unclassified; an unclassified error and a recovered panic are sent unchanged.
+A guessed class would be worse than none.
+
+**The namespace.** D-205 keeps Harbor semantics out of the content path. This
+decision does use Harbor's `_meta.harbor` key, because the point is for the
+reference client (RFC §7.5) to read the class without a Harbor change, and an
+unknown `_meta` key is ignored by every other host. The key lives only in
+`internal/protocolcodec` (P3), so moving to a neutral or MCP-standard key later
+is a codec change plus a Harbor reader change, not a handler API change.
+
+**Out of scope.** A task-augmented call whose handler fails becomes a failed
+task, and `tasks/result` returns a JSON-RPC error rather than an `isError`
+result, so it carries no class. Arguments the SDK rejects against the input
+schema before the handler runs are also sent unclassified: that rejection is
+not a Dockyard error value.
