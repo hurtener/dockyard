@@ -66,6 +66,13 @@ func goldenContracts() []goldenContract {
 			}
 			return codegen.Marshal(s)
 		}},
+		{"nonempty_input.golden", func() ([]byte, error) {
+			s, err := codegen.SchemaFor[nonEmptyInput]()
+			if err != nil {
+				return nil, err
+			}
+			return codegen.Marshal(s)
+		}},
 		{"embedded_event.golden", func() ([]byte, error) {
 			s, err := codegen.SchemaFor[auditEvent]()
 			if err != nil {

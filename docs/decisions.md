@@ -7230,3 +7230,39 @@ A removed key can remain trusted during an outage until this deadline. The
 operator selects a window consistent with its revocation requirements. No
 background refresh worker, production client, or new observability protocol is
 introduced.
+
+---
+
+## D-208 — A `dockyard:"nonempty"` contract tag rejects empty strings
+
+**Date:** 2026-12-08
+**Status:** Settled (unreleased).
+**Where it lives:** `applyDockyardTag` in `internal/codegen/schema.go`, on both
+the inferred and the recursive generation paths; RFC §6.2;
+`internal/codegen/testdata/nonempty_input.golden`.
+
+**Why.** A required string field is satisfied by `""`. Models send empty IDs
+(`"driveId": ""`) when they lose track of a value, and the call then reaches
+the handler and the upstream API, which fails it in a less helpful way.
+Contracts had no way to say "this string must have a value": the
+`jsonschema` struct tag is reserved for the field's description, so
+`jsonschema:"minLength=1"` would ship as the literal description
+"minLength=1".
+
+**The decision.** A separate `dockyard` struct tag carries constraints Dockyard
+adds to the generated schema. Its one option, `nonempty`, sets `minLength: 1`
+on a string field (named string types and a nullable `*string` included).
+The SDK's input validation and any client that validates arguments against
+the published schema then reject `""` before the handler runs. On an
+`omitempty` field the constraint applies only when the field is present, so
+an optional ID may still be left out.
+
+The tag fails loudly: an unknown option, or `nonempty` on a field that is not
+a string (or uses `json:",string"`), is `ErrInvalidContract` at generation, so
+a typo never ships an unconstrained schema. The TypeScript output is unchanged
+(a length constraint has no type-level equivalent) and the schema-vs-TS drift
+check compares kinds and required-ness only, so it is unaffected.
+
+The option set is deliberately closed. Further constraints are added the same
+way, one named option at a time, rather than a general JSON Schema keyword
+pass-through that would let contracts drift from what the codegen tests.

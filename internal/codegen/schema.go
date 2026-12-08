@@ -436,6 +436,9 @@ func recursiveSchema(root reflect.Type, enums map[string][]any) (*jsonschema.Sch
 					}
 					fs = wireSchema
 				}
+				if err := applyDockyardTag(fs, field.field); err != nil {
+					return nil, err
+				}
 				s.Properties[field.name] = fs
 				s.PropertyOrder = append(s.PropertyOrder, field.name)
 				if !jsonFieldOptional(field.field) && !field.nilableAncestor {
@@ -680,6 +683,39 @@ func jsonFieldOptional(f reflect.StructField) bool {
 	return containsTagOption(tag, "omitempty") || containsTagOption(tag, "omitzero")
 }
 
+// applyDockyardTag applies a field's `dockyard` struct tag to its generated
+// schema. The tag is a comma-separated list of options:
+//
+//   - nonempty — the field is a string that must not be empty: the schema
+//     gains `minLength: 1`, so an input validator rejects "" before the
+//     handler runs. A required string is still satisfied by "", which is
+//     how an empty ID reaches a handler; nonempty closes that gap. It only
+//     constrains a value that is present: an optional (omitempty) field may
+//     still be left out.
+//
+// An unknown option, or nonempty on a field that is not a string, is an
+// ErrInvalidContract — a typo must not silently generate an unconstrained
+// schema.
+func applyDockyardTag(fs *jsonschema.Schema, f reflect.StructField) error {
+	tag, ok := f.Tag.Lookup("dockyard")
+	if !ok {
+		return nil
+	}
+	for _, option := range strings.Split(tag, ",") {
+		switch strings.TrimSpace(option) {
+		case "nonempty":
+			if dereference(f.Type).Kind() != reflect.String || containsTagOption(f.Tag.Get("json"), "string") {
+				return fmt.Errorf("%w: field %s: dockyard:\"nonempty\" applies only to a string field, not %s", ErrInvalidContract, f.Name, f.Type)
+			}
+			one := 1
+			fs.MinLength = &one
+		default:
+			return fmt.Errorf("%w: field %s: unknown dockyard tag option %q (known: nonempty)", ErrInvalidContract, f.Name, option)
+		}
+	}
+	return nil
+}
+
 func containsTagOption(tag, option string) bool {
 	for _, part := range bytes.Split([]byte(tag), []byte(","))[1:] {
 		if string(part) == option {
@@ -765,6 +801,11 @@ func applyJSONEncodingOverrides(t reflect.Type, s *jsonschema.Schema, path map[r
 			}
 			if err := applyJSONEncodingOverrides(field.field.Type, property, path); err != nil {
 				return err
+			}
+			if property != nil {
+				if err := applyDockyardTag(property, field.field); err != nil {
+					return err
+				}
 			}
 		}
 	case reflect.Slice, reflect.Array:

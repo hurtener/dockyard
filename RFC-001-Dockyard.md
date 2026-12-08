@@ -378,7 +378,10 @@ internal/contracts/*.go │
 
 - **JSON Schema:** `github.com/google/jsonschema-go` — the same engine the official
   MCP SDK already uses internally (Brief 06 §2.3). Using anything else would create
-  a divergent schema dialect; Dockyard standardizes on it.
+  a divergent schema dialect; Dockyard standardizes on it. The `jsonschema` struct
+  tag is a field's description; a separate `dockyard` tag carries the constraints
+  Dockyard adds on top, today only `nonempty` (a string field gains
+  `minLength: 1`). An unknown option fails generation (D-208).
 - **TypeScript:** `github.com/gzuidhof/tygo` — AST-based, so it preserves doc
   comments, enums, and constants (Brief 06 §2.4). The artifact is generated for
   backend-only and UI-bearing projects alike; an App imports it from the
