@@ -342,6 +342,13 @@ Phase 18's `dockyard validate` command calls it. RFC §6.2. D-034.
 
 ## E
 
+**Error class** — what kind of failure a tool handler's error is
+(`invalid_argument`, `validation`, `authorization`, `not_found`, `conflict`,
+`tool_domain`, `transient`, `provider_unavailable`), reported by an error that
+implements `ErrorClass() string` or is wrapped with `server.ClassifyError`. It
+is sent on the error result as `_meta.harbor.error`, so a host can tell an
+error worth retrying from one that fails again unchanged (RFC §6.3, D-207).
+
 **Elicitation-response** — the View → host `postMessage` notification
 (`ui/notifications/elicitation-response`) the bridge ships in Phase 25
 through which an App answers a task's `input_required` prompt (RFC §8.4,

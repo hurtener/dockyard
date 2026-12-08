@@ -92,6 +92,9 @@ func AddContentToolWithSchemas[In, Out any](
 	}
 
 	handler := func(ctx context.Context, req *mcpsdk.CallToolRequest, arg In) (*mcpsdk.CallToolResult, Out, error) {
+		// The SDK accepted the arguments: any error result from here on is
+		// the handler\'s own, not an argument rejection.
+		markHandlerEntered(ctx)
 		if req != nil && req.Params != nil {
 			ctx = WithRawArguments(ctx, req.Params.Arguments)
 			ctx = WithRequestMeta(ctx, req.Params.Meta)

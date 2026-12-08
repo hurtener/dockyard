@@ -101,6 +101,24 @@ return a `tool.Result[Out]` with a UI-state field for a domain "empty" /
 "permission denied". The runtime never panics across the MCP boundary
 (AGENTS.md §13) — your handler must not panic either.
 
+When the call failed and calling it again unchanged would fail the same way
+(the item does not exist, the arguments are wrong), say so: give the error a
+class, so a host with a retry policy stops retrying it. The error text the
+model sees does not change.
+
+```go
+if resp.StatusCode == http.StatusNotFound {
+    return tool.Result[contracts.SummariseOutput]{}, server.ClassifyError(
+        fmt.Errorf("not_found: document %s does not exist", in.DocumentID),
+        server.ErrorClassNotFound)
+}
+```
+
+An application error type can instead implement `ErrorClass() string`. The
+classes are `invalid_argument`, `validation`, `authorization`, `not_found`,
+`conflict`, `tool_domain`, `transient` and `provider_unavailable`; see
+`docs/site/guides/tool-errors.md`.
+
 ### Reading host-injected per-call context (`_meta`)
 
 The model fills `arguments`. A host may *also* attach per-call context — a

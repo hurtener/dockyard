@@ -63,6 +63,7 @@ export default defineConfig({
           items: [
             { text: "Contracts (Design A)", link: "/guides/contracts" },
             { text: "Server branding (icons)", link: "/guides/server-branding" },
+            { text: "Tool errors", link: "/guides/tool-errors" },
             { text: "UI resources (MCP Apps)", link: "/guides/ui-resources" },
             { text: "Dev loop", link: "/guides/dev-loop" },
             { text: "Validate + test", link: "/guides/validate" },

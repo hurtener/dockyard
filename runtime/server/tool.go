@@ -173,6 +173,9 @@ func AddTool[In, Out any](s *Server, def ToolDef, fn ToolFunc[In, Out]) error {
 	// never a process crash — the "no panic across the MCP boundary" rule made
 	// a toolchain guarantee (AGENTS.md §5, §13; D-053).
 	handler := func(ctx context.Context, req *mcpsdk.CallToolRequest, in In) (*mcpsdk.CallToolResult, Out, error) {
+		// The SDK accepted the arguments: any error result from here on is
+		// the handler\'s own, not an argument rejection.
+		markHandlerEntered(ctx)
 		// Surface the inbound request `_meta` (params._meta) so the handler can
 		// read host-injected, per-call context via RequestMeta — opaque to the
 		// runtime, never inspected (P3).
@@ -278,6 +281,9 @@ func addToolWithSchemasCore[In, Out any](
 	}
 
 	handler := func(ctx context.Context, req *mcpsdk.CallToolRequest, arg In) (*mcpsdk.CallToolResult, Out, error) {
+		// The SDK accepted the arguments: any error result from here on is
+		// the handler\'s own, not an argument rejection.
+		markHandlerEntered(ctx)
 		// Stash the raw, undecoded arguments so a handler-runtime layer can
 		// validate them against the generated input schema at the catalog
 		// edge (RawArguments; Phase 08).

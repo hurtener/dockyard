@@ -419,6 +419,19 @@ set of standard tools/call blocks (`TextContent`, `ImageContent`, `AudioContent`
 Dockyard rejects nil, sampling-only, and unknown blocks before the SDK sees them;
 `Structured` and `Meta` retain their existing destinations.
 
+A handler error becomes an MCP tool error (`isError: true`) whose content is the
+error text. A handler that knows what kind of failure it hit may say so: an
+error that implements `ErrorClass() string` (directly, or through
+`server.ClassifyError`) and reports one of a closed set of classes
+(`invalid_argument`, `validation`, `authorization`, `not_found`, `conflict`,
+`tool_domain`, `transient`, `provider_unavailable`) also carries
+`_meta.harbor.error = {class, message}` on that result. That is the shape
+Harbor, the reference client (§7.5), reads to tell a failure worth retrying
+from one that fails again unchanged; other hosts ignore the key. Arguments the
+SDK rejects before the handler runs are classified `invalid_argument`. An
+unknown class, an unclassified handler error, or a recovered panic carries no
+class (D-207).
+
 ---
 
 ## 7. The MCP Apps extension

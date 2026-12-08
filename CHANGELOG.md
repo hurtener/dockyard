@@ -21,6 +21,20 @@ deliberately deferred to V2.
 
 ## [Unreleased]
 
+### Added
+
+- A tool handler can say what kind of failure its error is, so a host can tell
+  an error worth retrying from one that fails again unchanged. Return an error
+  that implements `ErrorClass() string`, or wrap one with
+  `server.ClassifyError(err, server.ErrorClassNotFound)`. The result is still
+  an MCP tool error with the error text as content; it also carries
+  `_meta.harbor.error = {class, message}`, which Harbor reads and other hosts
+  ignore. The classes are `invalid_argument`, `validation`, `authorization`,
+  `not_found`, `conflict`, `tool_domain`, `transient` and
+  `provider_unavailable`. Arguments rejected against the input schema
+  before the handler runs report `invalid_argument`. Handler errors without a
+  class are sent exactly as before.
+
 ## [1.15.0] - 2026-11-09
 
 ### Fixed
