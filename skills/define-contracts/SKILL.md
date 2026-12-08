@@ -81,6 +81,16 @@ The conventions that pay off downstream:
   the model.
 - **Use `omitempty` for optional fields.** Read as "may be absent" by the
   codegen, which marks the field optional in the schema.
+- **Tag IDs and other must-have strings `dockyard:"nonempty"`.** A required
+  string still accepts `""`; the tag adds `minLength: 1`, so an empty value
+  is rejected before the handler runs. String fields only; on an `omitempty`
+  field it constrains the value only when present. A typo in the tag, or the
+  tag on a non-string field, fails `dockyard generate`.
+
+  ```go
+  DriveID string `json:"driveId" dockyard:"nonempty"`
+  ```
+
 - **Use `,string` only for scalar wire strings.** Booleans, strings, integers,
   floats, and one unnamed pointer to those scalar types are supported. Pointer
   fields stay nullable, and `omitempty` also makes them optional. Aggregate,

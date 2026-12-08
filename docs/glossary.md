@@ -634,6 +634,11 @@ RFC §7.1. D-047, D-048.
 
 ## N
 
+**`nonempty` tag** — the `dockyard:"nonempty"` struct tag on a contract
+string field: the generated schema gains `minLength: 1`, so `""` is rejected
+before the handler runs. String fields only; an unknown `dockyard` tag option
+fails generation. RFC §6.2, D-208.
+
 **No-template path** — `dockyard new <name>` invoked with no `--template`
 flag: the first-class scaffold that produces a blank but working MCP server —
 a manifest, one example contract-first tool, generated contract artifacts, a

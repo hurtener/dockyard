@@ -49,6 +49,18 @@ type CreateMetricCardInput struct {
   `description` and the TypeScript JSDoc.
 - **`omitempty` for optional fields.** Mark optional fields with
   `omitempty` so the codegen marks them optional in the schema.
+- **`dockyard:"nonempty"` for strings that must have a value.** A required
+  string is still satisfied by `""`, so an empty ID reaches your handler.
+  Tag the field `dockyard:"nonempty"` and the schema gains `minLength: 1`: the
+  call is rejected before the handler runs, and a client that validates
+  arguments rejects it before sending. On an `omitempty` field it constrains
+  the value only when the field is present. It applies to string fields only;
+  any other use fails generation.
+
+  ```go
+  DriveID string `json:"driveId" dockyard:"nonempty"`
+  ```
+
 - **`,string` for scalar wire strings only.** Dockyard supports
   `json:",string"` on booleans, strings, integers, floats, and one unnamed
   pointer to those scalar types. Pointer fields are nullable; `omitempty` also

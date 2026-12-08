@@ -21,6 +21,15 @@ deliberately deferred to V2.
 
 ## [Unreleased]
 
+### Added
+
+- Contract fields can be tagged `dockyard:"nonempty"`. A tagged string field
+  gains `minLength: 1` in the generated schema, so `""` is rejected before the
+  handler runs, where a required string alone still accepts it. On an
+  optional (`omitempty`) field the constraint applies only when the field is
+  present. The tag applies to string fields only; an unknown option or a
+  non-string field fails `dockyard generate`.
+
 ## [1.15.0] - 2026-11-09
 
 ### Fixed
