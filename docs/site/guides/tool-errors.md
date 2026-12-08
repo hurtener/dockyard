@@ -47,8 +47,9 @@ func (e *APIError) ErrorClass() string {
 ```
 
 The class is found anywhere in the error chain, so
-`fmt.Errorf("reading the sheet: %w", err)` keeps it. Argument errors from the
-tool builder already report `invalid_argument`.
+`fmt.Errorf("reading the sheet: %w", err)` keeps it. Arguments that fail the
+tool's input schema (a missing required field, a wrong type) are rejected
+before your handler runs and already report `invalid_argument`.
 
 ## The classes
 
@@ -90,7 +91,5 @@ decision D-207.
 ## Not classified
 
 - An error without a class, and a handler panic, are sent exactly as before.
-- Arguments the MCP SDK rejects against the input schema, before your handler
-  runs, are sent without a class.
 - A task-augmented call that fails becomes a failed task; `tasks/result`
   returns a JSON-RPC error, which carries no class.

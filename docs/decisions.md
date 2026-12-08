@@ -7274,8 +7274,15 @@ unknown `_meta` key is ignored by every other host. The key lives only in
 `internal/protocolcodec` (P3), so moving to a neutral or MCP-standard key later
 is a codec change plus a Harbor reader change, not a handler API change.
 
+**Arguments the SDK rejects.** The SDK validates and decodes a call's
+arguments before it invokes the Dockyard adapter, and on failure returns an
+error result itself. Every adapter marks the call when it is entered; an error
+result for a call that never entered an adapter is therefore an argument
+rejection and is classified `invalid_argument` from that structural fact, not
+from its text. This matters because a client may not validate arguments
+itself (Harbor leaves MCP argument validation to the server): without it, an
+empty or wrong-typed argument would go out unclassified and be retried.
+
 **Out of scope.** A task-augmented call whose handler fails becomes a failed
 task, and `tasks/result` returns a JSON-RPC error rather than an `isError`
-result, so it carries no class. Arguments the SDK rejects against the input
-schema before the handler runs are also sent unclassified: that rejection is
-not a Dockyard error value.
+result, so it carries no class.

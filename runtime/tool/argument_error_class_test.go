@@ -23,3 +23,25 @@ func TestArgumentErrorIsClassifiedInvalidArgument(t *testing.T) {
 		t.Fatalf("class = %q, want %q", got, server.ErrorClassInvalidArgument)
 	}
 }
+
+// On the wire, schema-violating arguments are rejected by the SDK before the
+// handler runs; the result is classified invalid_argument all the same.
+func TestInvalidArgumentsAreClassifiedOnTheWire(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	if err := tool.New[ratedInput, revenueOutput]("rated").
+		Handler(func(context.Context, ratedInput) (tool.Result[revenueOutput], error) {
+			return tool.Result[revenueOutput]{Text: "ok"}, nil
+		}).
+		Register(s); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	for _, args := range []string{`{"period": 123}`, `{}`, `{"period": null}`, `{"period": "2026-Q1", "unknown": true}`} {
+		res := callWithRawArgs(t, s, "rated", args)
+		harbor, _ := res.Meta["harbor"].(map[string]any)
+		errObj, _ := harbor["error"].(map[string]any)
+		if !res.IsError || errObj["class"] != "invalid_argument" {
+			t.Errorf("%s: isError=%v _meta=%v, want harbor.error.class invalid_argument", args, res.IsError, res.Meta)
+		}
+	}
+}

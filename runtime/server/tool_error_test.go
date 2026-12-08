@@ -253,3 +253,43 @@ func TestClassifyError(t *testing.T) {
 		}
 	}
 }
+
+type requiredIn struct {
+	DriveID string `json:"driveId"`
+}
+
+// Arguments the SDK rejects before the handler runs (input schema, decode)
+// are an argument error by construction: they are classified
+// invalid_argument without reading their text, and the handler never runs.
+func TestToolError_SDKArgumentRejectionIsInvalidArgument(t *testing.T) {
+	t.Parallel()
+	s := newTestServer(t)
+	var calls sync.Map
+	if err := server.AddTool(s, server.ToolDef{Name: "lookup"}, func(_ context.Context, in requiredIn) (echoOut, error) {
+		calls.Store(in.DriveID, true)
+		return echoOut{}, errors.New("handler failure without a class")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	session := connect(t, s)
+	for name, args := range map[string]any{
+		"missing required field": map[string]any{},
+		"wrong type":             map[string]any{"driveId": 42},
+		"unknown field":          map[string]any{"driveId": "b!d", "extra": true},
+	} {
+		res := callTool(t, session, "lookup", args)
+		class, _, ok := harborError(t, res.Meta)
+		if !res.IsError || !ok || class != "invalid_argument" {
+			t.Errorf("%s: isError=%v class=%q present=%v, want invalid_argument", name, res.IsError, class, ok)
+		}
+	}
+	// A handler error after the SDK accepted the arguments is not an
+	// argument rejection: without a class it stays unclassified.
+	res := callTool(t, session, "lookup", map[string]any{"driveId": "b!d"})
+	if _, _, ok := harborError(t, res.Meta); !res.IsError || ok {
+		t.Fatalf("handler error: isError=%v classified=%v, want an unclassified error", res.IsError, ok)
+	}
+	if _, ran := calls.Load("b!d"); !ran {
+		t.Fatal("valid call never reached the handler")
+	}
+}

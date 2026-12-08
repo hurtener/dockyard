@@ -31,8 +31,9 @@ deliberately deferred to V2.
   `_meta.harbor.error = {class, message}`, which Harbor reads and other hosts
   ignore. The classes are `invalid_argument`, `validation`, `authorization`,
   `not_found`, `conflict`, `tool_domain`, `transient` and
-  `provider_unavailable`. Argument errors from the tool builder report
-  `invalid_argument`. Errors without a class are sent exactly as before.
+  `provider_unavailable`. Arguments rejected against the input schema
+  before the handler runs report `invalid_argument`. Handler errors without a
+  class are sent exactly as before.
 
 ## [1.15.0] - 2026-11-09
 

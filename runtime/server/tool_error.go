@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync/atomic"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -90,6 +91,19 @@ func (e *classifiedError) Error() string      { return e.err.Error() }
 func (e *classifiedError) Unwrap() error      { return e.err }
 func (e *classifiedError) ErrorClass() string { return string(e.class) }
 
+// handlerEntryKey carries a per-call *atomic.Bool that a Dockyard tool
+// adapter sets when the SDK hands it decoded arguments.
+type handlerEntryKey struct{}
+
+// markHandlerEntered records that the SDK accepted this call's arguments and
+// invoked the Dockyard adapter. It is a no-op outside a tools/call that went
+// through toolErrorClassMiddleware.
+func markHandlerEntered(ctx context.Context) {
+	if entered, ok := ctx.Value(handlerEntryKey{}).(*atomic.Bool); ok {
+		entered.Store(true)
+	}
+}
+
 // toolErrorClassMiddleware adds `_meta.harbor.error` to a tools/call error
 // result whose handler error reports a valid [ErrorClass]. It must run inside
 // every middleware that re-encodes results, so it sees the SDK's
@@ -97,24 +111,41 @@ func (e *classifiedError) ErrorClass() string { return string(e.class) }
 // (GetError), which is how the class survives the SDK flattening the error to
 // text content.
 //
-// A panic, an unclassified error, or an unknown class leaves the result
-// untouched: an absent classification is honest, a guessed one is not.
+// An error result the SDK produced before any Dockyard adapter ran is an
+// argument rejection: the SDK returns an error result before the handler
+// only when the arguments fail the input schema or do not decode. Such a
+// result is classified invalid_argument from that structural fact, never
+// from its text.
+//
+// A panic, an unclassified handler error, or an unknown class leaves the
+// result untouched: an absent classification is honest, a guessed one is
+// not.
 func toolErrorClassMiddleware(log *slog.Logger) mcpsdk.Middleware {
 	return func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+			if method != "tools/call" {
+				return next(ctx, method, req)
+			}
+			entered := new(atomic.Bool)
+			ctx = context.WithValue(ctx, handlerEntryKey{}, entered)
 			result, err := next(ctx, method, req)
-			if err != nil || method != "tools/call" {
+			if err != nil {
 				return result, err
 			}
 			res, ok := result.(*mcpsdk.CallToolResult)
-			if !ok || res == nil || !res.IsError {
+			if !ok || res == nil || !res.IsError || res.GetError() == nil {
 				return result, nil
 			}
+			var class ErrorClass
 			var classified ClassifiedError
-			if !errors.As(res.GetError(), &classified) {
+			switch {
+			case errors.As(res.GetError(), &classified):
+				class = ErrorClass(classified.ErrorClass())
+			case !entered.Load():
+				class = ErrorClassInvalidArgument
+			default:
 				return result, nil
 			}
-			class := ErrorClass(classified.ErrorClass())
 			if !class.Valid() {
 				log.WarnContext(ctx, "dockyard: tool error reports an unknown error class; sent unclassified",
 					slog.String("tool", toolNameOf(req)),

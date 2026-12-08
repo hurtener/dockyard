@@ -25,6 +25,14 @@ else
   fail "toolErrorClassMiddleware is not registered first in server.New"
 fi
 
+# --- Item 2b: every tool adapter marks entry (SDK rejections are classified) -
+if [ "$(grep -c 'markHandlerEntered(ctx)' runtime/server/tool.go 2>/dev/null)" -ge 2 ] &&
+   [ "$(grep -c 'markHandlerEntered(ctx)' runtime/server/content_tool.go 2>/dev/null)" -ge 1 ]; then
+  ok "every tool adapter marks the call entered"
+else
+  fail "a tool adapter does not call markHandlerEntered; its errors would read as argument rejections"
+fi
+
 # --- Item 3: the wire shape lives only in protocolcodec (P3) ------------------
 if grep -q "func EncodeToolErrorClassification" internal/protocolcodec/tool_error.go 2>/dev/null &&
    ! grep -rqs --include='*.go' --exclude='*_test.go' '"harbor"' runtime/ 2>/dev/null; then
@@ -44,9 +52,11 @@ fi
 if grep -qs "TestToolError_ClassOnTheWire" runtime/server/tool_error_test.go &&
    grep -qs "TestToolError_ClassSurvivesModernLifecycle" runtime/server/tool_error_test.go &&
    grep -qs "TestToolError_ConcurrentCallsKeepTheirOwnClass" runtime/server/tool_error_test.go &&
+   grep -qs "TestToolError_SDKArgumentRejectionIsInvalidArgument" runtime/server/tool_error_test.go &&
+   grep -qs "TestInvalidArgumentsAreClassifiedOnTheWire" runtime/tool/argument_error_class_test.go &&
    grep -qs "TestToolErrorClassification_RoundTrip" internal/protocolcodec/tool_error_test.go &&
    grep -qs "TestArgumentErrorIsClassifiedInvalidArgument" runtime/tool/argument_error_class_test.go; then
-  ok "wire, lifecycle, concurrency, codec and argument-error tests exist"
+  ok "wire, lifecycle, concurrency, codec, SDK-rejection and argument-error tests exist"
 else
   fail "tool-error classification tests missing"
 fi

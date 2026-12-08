@@ -427,8 +427,10 @@ error that implements `ErrorClass() string` (directly, or through
 `tool_domain`, `transient`, `provider_unavailable`) also carries
 `_meta.harbor.error = {class, message}` on that result. That is the shape
 Harbor, the reference client (§7.5), reads to tell a failure worth retrying
-from one that fails again unchanged; other hosts ignore the key. An unknown
-class, an unclassified error, or a recovered panic carries no class (D-207).
+from one that fails again unchanged; other hosts ignore the key. Arguments the
+SDK rejects before the handler runs are classified `invalid_argument`. An
+unknown class, an unclassified handler error, or a recovered panic carries no
+class (D-207).
 
 ---
 
