@@ -434,7 +434,12 @@ revision **2026-01-26 / SEP-1865**, extension id **`io.modelcontextprotocol/ui`*
   or `blob`.
 - **`_meta.ui` on tools** — the nested form `_meta.ui = {resourceUri, visibility}`.
   Dockyard **emits only the nested form** and tolerates reading the deprecated flat
-  `_meta["ui/resourceUri"]` form (Brief 01 §2.3).
+  `_meta["ui/resourceUri"]` form (Brief 01 §2.3). The tool builder's `.UI(app,
+  visibility...)` emits the App link; its mutually exclusive `.Visibility(...)`
+  emits `{visibility}` alone for a **view-less tool** — one the model and/or a
+  same-server App may call but whose result has no view to render. Both spec
+  fields are optional, a host embeds an App only for a tool carrying
+  `resourceUri`, and it gates App-initiated calls on `visibility` alone (D-207).
 - **`_meta.ui` on the resource-read response** — `csp`, `permissions`, `domain`,
   `prefersBorder`. Critically, CSP and domain are read from the *`resources/read`
   response*, not only the static resource declaration (Brief 01 §2.2); Dockyard

@@ -7230,3 +7230,64 @@ A removed key can remain trusted during an outage until this deadline. The
 operator selects a window consistent with its revocation requirements. No
 background refresh worker, production client, or new observability protocol is
 introduced.
+
+---
+
+## D-207 — View-less tool visibility: `.Visibility(...)` emits `_meta.ui.visibility` without a resource link
+
+**Date:** 2026-12-15
+**Status:** Settled (v1.16.0).
+**Where it lives:** `runtime/tool/builder.go` (`Builder.Visibility`, the shared
+`uiDecl` declaration), `runtime/tool/content.go` (`ContentBuilder.Visibility`),
+`runtime/apps/apps.go` (`ToolVisibilityMeta`); coverage in
+`runtime/tool/visibility_test.go`, `runtime/apps/apps_test.go`, and the
+`internal/protocolcodec` round-trip and golden tests.
+
+**Why.** D-173 gave the builder exactly one way to emit `_meta.ui.visibility`:
+`.UI(app, visibility...)`, which always emits `_meta.ui.resourceUri` too. That
+coupled two independent host decisions. A host that renders MCP Apps embeds the
+App for a tool result whenever the tool carries a `resourceUri`; a host lets an
+App call a tool only when its `visibility` includes `"app"` (vendored spec,
+"Visibility"). An agent-facing tool that the App also calls therefore had to
+carry the link — and every agent call embedded an App view with nothing useful
+to show inline. Dropping `.UI` instead removed `visibility`, and the App could
+no longer call the tool. The spec makes both `McpUiToolMeta` fields optional,
+so `_meta.ui` with `visibility` and no `resourceUri` is valid.
+
+**The decision.**
+
+- `tool.New[In, Out](name).Visibility(vis ...string)` (and the same method on
+  `ContentBuilder`) declares the tool's callers without a view. `Register`
+  emits `_meta.ui = {visibility}` only: no `resourceUri`, and never the
+  deprecated flat key — `Options.EmitLegacyToolUIMeta` has nothing to mirror.
+  No App needs to be registered. The name matches the wire key and the
+  existing `tool.VisibilityModel` / `tool.VisibilityApp` constants; it can
+  express model-only, app-only, and both.
+- **Mutually exclusive with `.UI`, loudly.** `.UI` already takes visibility for
+  a tool that renders into an App. Calling both — in either order — is a typed
+  `Register` error naming the tool and the App, and the tool is not installed.
+  So are `.Visibility()` with no values (it would emit nothing, which is what
+  omitting `_meta.ui` already means) and any value other than `model` / `app`.
+  Declaration errors are resolved before schema generation.
+- `runtime/apps.ToolVisibilityMeta(vis ...string)` is the view-less sibling of
+  `ToolMetaFor` for callers building `server.ToolDef.Meta` by hand.
+  `ToolLink.validate` is unchanged — a `ToolLink` still requires a
+  `ResourceURI`. Encoding still goes through
+  `protocolcodec.EncodeAppsToolMeta`, which already treated a visibility-only
+  `AppsToolMeta` as a UI declaration (P3).
+- **Manifest.** A view-less tool's `dockyard.app.yaml` entry omits
+  `tools[].ui`: that field states which App renders the tool, and a view-less
+  tool renders none. No manifest field is added — per-tool visibility stays a
+  Go builder concern, as it is for `.UI(app, visibility...)` — and `validate`
+  and `test` stay static (D-082): the fixtures, degradation, and
+  `task_support` gates key on `tools[].ui` and correctly skip a view-less tool.
+  An App still needs at least one tool that links it (the orphan-App check).
+
+**When to use which.** `.UI(app)` for a tool whose result is meant to render
+inline; `.UI(app, tool.VisibilityApp)` for an App-only action; `.Visibility(...)`
+for an agent-facing tool that has nothing useful to show inline but that the
+App may also call (`VisibilityModel, VisibilityApp`).
+
+**Behaviour change (semver — minor, per D-159).** Additive. `.UI` output is
+byte-identical; the only reordering is that a declaration error is now reported
+before a contract-schema error when a tool has both.

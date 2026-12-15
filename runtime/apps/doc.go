@@ -13,7 +13,9 @@
 //     static resource declaration (brief 01 §2.2, RFC §7.1);
 //   - it builds the _meta.ui object that links a tool definition to its ui://
 //     resource — the nested {resourceUri, visibility} form only, never the
-//     deprecated flat tool-UI _meta form;
+//     deprecated flat tool-UI _meta form (ToolMetaFor) — or the view-less
+//     {visibility} form for a tool that declares its callers but links no
+//     resource (ToolVisibilityMeta, D-207);
 //   - it advertises the io.modelcontextprotocol/ui extension capability with
 //     mimeTypes ["text/html;profile=mcp-app"] (RFC §7.1).
 //

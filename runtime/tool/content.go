@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/hurtener/dockyard/internal/codegen"
-	"github.com/hurtener/dockyard/runtime/apps"
 	"github.com/hurtener/dockyard/runtime/server"
 )
 
@@ -44,12 +43,11 @@ type ContentHandler[In, Out any] func(context.Context, In) (ContentResult[Out], 
 // schema surface of Builder while deliberately omitting ContinuationHandler.
 // A ContentBuilder is not safe for concurrent use; build and register it once.
 type ContentBuilder[In, Out any] struct {
-	name         string
-	description  string
-	uiResource   string
-	uiVisibility []string
-	handler      ContentHandler[In, Out]
-	runtime      *contentHandlerRuntime[In, Out]
+	name        string
+	description string
+	ui          uiDecl
+	handler     ContentHandler[In, Out]
+	runtime     *contentHandlerRuntime[In, Out]
 }
 
 // NewContent starts a complete-only contract-first content tool declaration.
@@ -65,9 +63,17 @@ func (b *ContentBuilder[In, Out]) Describe(desc string) *ContentBuilder[In, Out]
 }
 
 // UI associates the tool with a ui:// App resource and optional visibility.
+// It behaves as Builder.UI and is mutually exclusive with Visibility.
 func (b *ContentBuilder[In, Out]) UI(resourceName string, visibility ...string) *ContentBuilder[In, Out] {
-	b.uiResource = resourceName
-	b.uiVisibility = visibility
+	b.ui.setUI(resourceName, visibility)
+	return b
+}
+
+// Visibility declares who may call the tool without linking an App view: it
+// emits _meta.ui.visibility only (no resourceUri). It behaves as
+// Builder.Visibility, including the loud Register errors (D-207).
+func (b *ContentBuilder[In, Out]) Visibility(visibility ...string) *ContentBuilder[In, Out] {
+	b.ui.setVisibility(visibility)
 	return b
 }
 
@@ -78,7 +84,7 @@ func (b *ContentBuilder[In, Out]) Handler(h ContentHandler[In, Out]) *ContentBui
 }
 
 // UIResource reports the ui:// resource name set by UI, or "" if none.
-func (b *ContentBuilder[In, Out]) UIResource() string { return b.uiResource }
+func (b *ContentBuilder[In, Out]) UIResource() string { return b.ui.resource }
 
 // Name reports the tool's wire name.
 func (b *ContentBuilder[In, Out]) Name() string { return b.name }
@@ -110,6 +116,10 @@ func (b *ContentBuilder[In, Out]) Register(s *server.Server) error {
 	if b.handler == nil {
 		return fmt.Errorf("dockyard/runtime/tool: content tool %q has no handler", b.name)
 	}
+	meta, err := b.ui.meta(s, "content tool", b.name)
+	if err != nil {
+		return err
+	}
 	in, out, err := b.Schemas()
 	if err != nil {
 		return err
@@ -120,23 +130,7 @@ func (b *ContentBuilder[In, Out]) Register(s *server.Server) error {
 	}
 	b.runtime = rt
 
-	def := server.ToolDef{Name: b.name, Description: b.description}
-	if b.uiResource != "" {
-		link, ok := s.AppLinkByName(b.uiResource)
-		if !ok {
-			return fmt.Errorf("dockyard/runtime/tool: content tool %q: .UI(%q) references no registered App — "+
-				"register the App with apps.Register before registering the tool", b.name, b.uiResource)
-		}
-		meta, err := apps.ToolMetaFor(apps.ToolLink{
-			ResourceURI:           link.URI,
-			Visibility:            b.uiVisibility,
-			EmitLegacyResourceURI: s.EmitLegacyToolUIMeta(),
-		})
-		if err != nil {
-			return fmt.Errorf("dockyard/runtime/tool: content tool %q: wire _meta.ui: %w", b.name, err)
-		}
-		def.Meta = meta
-	}
+	def := server.ToolDef{Name: b.name, Description: b.description, Meta: meta}
 	if err := server.AddContentToolWithSchemas(s, def, in, out, rt.serve); err != nil {
 		return fmt.Errorf("dockyard/runtime/tool: register content tool %q: %w", b.name, err)
 	}

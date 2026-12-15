@@ -146,6 +146,33 @@ tool.New[In, Out]("save_edits").
     Register(srv)
 ```
 
+**Agent-facing tools with nothing to show inline: `.Visibility(...)`, not
+`.UI(...)`.** A host that renders MCP Apps embeds the App for **every** call
+to a tool carrying `_meta.ui.resourceUri` — including the agent's calls. If
+the agent calls a tool whose result has no useful inline view (a list, a
+lookup, a mutation the App also performs), `.UI` makes every such call embed
+an empty-looking App in the chat. Declare its callers without a view instead:
+
+```go
+tool.New[In, Out]("list_campaigns").
+    Visibility(tool.VisibilityModel, tool.VisibilityApp). // agent + App, no inline view
+    Handler(handlers.ListCampaigns).
+    Register(srv)
+```
+
+`.Visibility` emits `_meta.ui.visibility` only — no `resourceUri` — so the
+agent's call stays a plain result while the App can still call the tool (a
+host lets an App call a tool only when its visibility includes `app`). It
+needs no registered App, and the tool's manifest entry **omits** `ui:`.
+`.UI` and `.Visibility` are mutually exclusive: calling both, calling
+`.Visibility()` with no values, or passing anything but
+`tool.VisibilityModel` / `tool.VisibilityApp` fails loudly at `Register`.
+
+Rule of thumb: `.UI(appName)` when the result should render inline;
+`.UI(appName, tool.VisibilityApp)` for App-only actions (never called by the
+agent, so never embedded); `.Visibility(...)` for agent-facing tools the App
+may also call.
+
 ## 3. Embed the bundle + register
 
 The Svelte App's built bundle lives under `web/dist/index.html` after
@@ -356,6 +383,11 @@ synthetic data from the fixture switcher (D-130).
   `ui: <id>` is half the wiring; the runtime needs the builder call too
   so the `_meta.ui` block on the tool result points at the right
   resource.
+- **An empty App embedded on every agent call.** An agent-facing tool linked
+  with `.UI(appName)` makes the host embed the App for each agent call, even
+  when the result has nothing to show inline. Switch it to
+  `.Visibility(tool.VisibilityModel, tool.VisibilityApp)` and drop its
+  manifest `ui:` — the App can still call it.
 - **Blank/white App in the host (renders fine in the inspector).** Use a
   current `dockyard-bridge` (≥ 1.6.1): earlier builds spoke a non-spec
   `ui/initialize` handshake a strict host rejected, and never reported the

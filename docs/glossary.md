@@ -626,7 +626,8 @@ metadata, and the `postMessage` bridge dialect. Negotiated through the core
 working plain MCP server. RFC §7. D-047.
 
 **`_meta.ui`** — the nested MCP Apps metadata object. On a **tool** definition it
-carries `{resourceUri, visibility}` linking the tool to its `ui://` resource; on
+carries `{resourceUri, visibility}` linking the tool to its `ui://` resource, or
+`{visibility}` alone for a view-less tool (D-207); on
 a **`resources/read` response** it carries `{csp, permissions, domain,
 prefersBorder}`. Dockyard emits only this nested form, never the deprecated flat
 `_meta["ui/resourceUri"]` form; all encoding goes through `internal/protocolcodec`.
@@ -1057,7 +1058,7 @@ without modifying the CLI. Follows CLAUDE.md §4.4's interface + Registry +
 
 **Tool builder** — the `runtime/tool` fluent, typed API an app author uses to
 declare an MCP tool: `tool.New[In, Out](name)` binds the input and output
-contract structs, then `Describe`/`UI`/`Handler` set the rest and `Register`
+contract structs, then `Describe`/`UI` (or `Visibility`)/`Handler` set the rest and `Register`
 installs the tool on a server with its generated schema. The contract-first
 app-facing surface (RFC §6, brief 04 §3). D-029.
 
@@ -1151,6 +1152,14 @@ spec bump is localized, never a refactor. RFC §16. D-009, D-022.
 **View** — an MCP App's UI running inside the host's sandboxed iframe; the
 client-shaped peer of an MCP host in the `ui/` `postMessage` dialect. The bridge
 shell library implements the View side of that dialect. RFC §7.3. brief 01 §2.4.
+
+**View-less tool** — a tool that declares who may call it
+(`_meta.ui.visibility`: `model`, `app`, or both) but links no App view: its
+tool definition carries no `_meta.ui.resourceUri`, so a host that renders MCP
+Apps never embeds an App for its result, while a host still lets a same-server
+App call it when the visibility includes `app`. Declared with the `runtime/tool`
+builder's `.Visibility(...)`, which is mutually exclusive with `.UI(...)`; the
+manifest entry omits `tools[].ui`. RFC §7.1. D-207.
 
 **viewUUID** — the `_meta.viewUUID` key under which the bridge shell persists an
 App's view-state across host-driven re-renders. The bridge framework-manages it:
