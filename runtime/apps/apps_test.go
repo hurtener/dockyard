@@ -3,6 +3,7 @@ package apps_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -452,5 +453,58 @@ func TestAppVisibilityOnly(t *testing.T) {
 	vis, ok := ui["visibility"].([]any)
 	if !ok || len(vis) != 1 || vis[0] != apps.VisibilityApp {
 		t.Fatalf("_meta.ui.visibility = %#v, want [%q]", ui["visibility"], apps.VisibilityApp)
+	}
+}
+
+// TestToolVisibilityMeta proves the view-less sibling of ToolMetaFor (D-207):
+// the _meta carries the nested _meta.ui object with visibility only — no
+// resourceUri, no deprecated flat key — and the caller's slice is copied, not
+// aliased.
+func TestToolVisibilityMeta(t *testing.T) {
+	t.Parallel()
+	in := []string{apps.VisibilityModel, apps.VisibilityApp}
+	meta, err := apps.ToolVisibilityMeta(in...)
+	if err != nil {
+		t.Fatalf("ToolVisibilityMeta: %v", err)
+	}
+	in[0] = "mutated" // must not reach the built _meta
+	if _, flat := meta["ui/resourceUri"]; flat {
+		t.Fatal("ToolVisibilityMeta emitted the deprecated flat ui/resourceUri key")
+	}
+	if len(meta) != 1 {
+		t.Fatalf("_meta = %#v, want only the ui key", meta)
+	}
+	ui, ok := meta["ui"].(map[string]any)
+	if !ok {
+		t.Fatalf("_meta.ui missing or wrong shape: %#v", meta)
+	}
+	if _, present := ui["resourceUri"]; present {
+		t.Fatalf("_meta.ui.resourceUri = %v, want it absent", ui["resourceUri"])
+	}
+	vis, ok := ui["visibility"].([]any)
+	if !ok || len(vis) != 2 || vis[0] != apps.VisibilityModel || vis[1] != apps.VisibilityApp {
+		t.Fatalf("_meta.ui.visibility = %#v, want [model app]", ui["visibility"])
+	}
+}
+
+// TestToolVisibilityMetaErrors covers the rejections: no values (which would
+// emit nothing) and an unknown value. Both wrap ErrInvalidApp.
+func TestToolVisibilityMetaErrors(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		visibility []string
+	}{
+		{"none", nil},
+		{"unknown value", []string{apps.VisibilityModel, "agent"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			meta, err := apps.ToolVisibilityMeta(tc.visibility...)
+			if err == nil || !errors.Is(err, apps.ErrInvalidApp) {
+				t.Fatalf("ToolVisibilityMeta(%v) = %#v, %v; want an ErrInvalidApp error", tc.visibility, meta, err)
+			}
+		})
 	}
 }

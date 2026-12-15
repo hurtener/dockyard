@@ -66,6 +66,27 @@ func TestGolden_AppsToolMetaLegacyOptIn(t *testing.T) {
 	}
 }
 
+// TestGolden_AppsToolMetaVisibilityOnly pins the view-less shape (D-207): a
+// tool that declares its callers but links no UI resource carries the nested
+// {visibility} object alone. The legacy opt-in adds nothing — the flat key is
+// written only alongside a resourceUri.
+func TestGolden_AppsToolMetaVisibilityOnly(t *testing.T) {
+	c := CodecFor(VersionApps20260126)
+	for _, legacy := range []bool{false, true} {
+		meta, err := c.EncodeAppsToolMeta(nil, AppsToolMeta{
+			Visibility:            []string{VisibilityModel, VisibilityApp},
+			EmitLegacyResourceURI: legacy,
+		})
+		if err != nil {
+			t.Fatalf("encode (legacy=%v): %v", legacy, err)
+		}
+		const want = `{"ui":{"visibility":["model","app"]}}`
+		if got := canon(t, meta); got != want {
+			t.Errorf("golden mismatch (legacy=%v):\n got: %s\nwant: %s", legacy, got, want)
+		}
+	}
+}
+
 func TestGolden_AppsResourceMeta(t *testing.T) {
 	c := CodecFor(VersionApps20260126)
 	meta, err := c.EncodeAppsResourceMeta(nil, AppsResourceMeta{

@@ -21,6 +21,31 @@ deliberately deferred to V2.
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-15
+
+### Added
+
+- **View-less tool visibility — `.Visibility(...)` on the tool builders.**
+  `tool.New[In, Out](name).Visibility(tool.VisibilityModel, tool.VisibilityApp)`
+  (and the same method on `tool.NewContent`) declares who may call a tool
+  without linking it to an App view: the tool definition carries
+  `_meta.ui.visibility` only — no `_meta.ui.resourceUri`, and never the
+  deprecated flat key. Use it for agent-facing tools that have nothing useful
+  to show inline but that your App may also call. A host that renders MCP Apps
+  embeds an App only for a tool that carries a `resourceUri`, so the agent's
+  call stays a plain result, while a host still lets the App call any tool
+  whose visibility includes `app`. Previously the only way to emit visibility
+  was `.UI(app, visibility...)`, so every agent call to such a tool embedded the
+  App inline.
+  - `.Visibility` and `.UI` are mutually exclusive: calling both (in either
+    order), calling `.Visibility()` with no values, or passing a value other
+    than `model` / `app` is a loud `Register` error, and the tool is not
+    installed. `.UI` behaviour is unchanged.
+  - No App has to be registered for a view-less tool, and its
+    `dockyard.app.yaml` entry omits `tools[].ui`.
+  - `apps.ToolVisibilityMeta(...)` builds the same `_meta` for a tool
+    registered directly through `server.ToolDef.Meta` ([D-207](docs/decisions.md)).
+
 ## [1.15.0] - 2026-11-09
 
 ### Fixed
@@ -1110,7 +1135,10 @@ Vite, [tygo](https://github.com/gzuidhof/tygo),
 [modernc.org/sqlite](https://gitlab.com/cznic/sqlite), and
 [VitePress](https://vitepress.dev). Apache-2.0 licensed.
 
-[Unreleased]: https://github.com/hurtener/dockyard/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/hurtener/dockyard/compare/v1.16.0...HEAD
+[1.16.0]: https://github.com/hurtener/dockyard/compare/v1.15.0...v1.16.0
+[1.15.0]: https://github.com/hurtener/dockyard/compare/v1.14.0...v1.15.0
+[1.14.0]: https://github.com/hurtener/dockyard/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/hurtener/dockyard/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/hurtener/dockyard/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/hurtener/dockyard/compare/v1.10.0...v1.11.0

@@ -24,6 +24,11 @@
 // NewContent and ContentResult; that additive path validates content at the
 // server edge and deliberately has no continuation state.
 //
+// UI links the tool to an App so a host renders its result inline. A tool that
+// the agent and/or the App may call but whose result has no view uses
+// Visibility instead: it emits _meta.ui.visibility without a resourceUri, so a
+// host never embeds an App for it (D-207). The two are mutually exclusive.
+//
 // Note on shape: brief 04's sketch writes app.Tool("x").Input[T]().Output[T]().
 // Go does not permit type parameters on methods, so the contract types are
 // bound once by the package-level generic constructor New[In, Out]; the rest of

@@ -21,7 +21,9 @@ const (
 // a tool definition — the `_meta.ui` object on a `Tool` (brief 01 §2.3).
 type AppsToolMeta struct {
 	// ResourceURI is the `ui://` URI of the UI resource this tool renders
-	// into. Empty means the tool declares no UI.
+	// into. Empty means the tool declares no UI view; a non-empty Visibility
+	// is then emitted on its own (a view-less tool that declares its callers;
+	// D-207).
 	ResourceURI string
 	// Visibility is who may invoke the tool: any of [VisibilityModel] /
 	// [VisibilityApp]. Empty slice means "unspecified"; per spec a host treats

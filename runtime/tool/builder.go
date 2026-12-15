@@ -14,9 +14,10 @@ import (
 // Visibility values for a tool's _meta.ui.visibility (RFC §7.1, brief 01 §2.3),
 // re-exported from runtime/apps so a tool author sets visibility through the
 // builder without importing runtime/apps. VisibilityModel makes a tool callable
-// by the agent/model; VisibilityApp restricts it to same-server App-initiated
-// calls (a UI-only action tool). Passing neither to UI leaves visibility
-// unspecified — a host treats that as both.
+// by the agent/model; VisibilityApp makes it callable by a same-server App
+// (alone, it is a UI-only action tool). Passing neither to UI leaves visibility
+// unspecified — a host treats that as both. Builder.Visibility takes the same
+// values for a tool that renders no App view (D-207).
 const (
 	VisibilityModel = apps.VisibilityModel
 	VisibilityApp   = apps.VisibilityApp
@@ -41,8 +42,7 @@ type ContinuationHandler[In, Out any] func(context.Context, Call[In]) (Result[Ou
 type Builder[In, Out any] struct {
 	name                string
 	description         string
-	uiResource          string
-	uiVisibility        []string
+	ui                  uiDecl
 	handler             Handler[In, Out]
 	continuationHandler ContinuationHandler[In, Out]
 
@@ -83,9 +83,36 @@ func (b *Builder[In, Out]) Describe(desc string) *Builder[In, Out] {
 //
 //	tool.New[In, Out]("create_chart").UI("widgets")                  // model + app
 //	tool.New[In, Out]("save_edits").UI("widgets", tool.VisibilityApp) // app-only
+//
+// UI and Visibility are mutually exclusive: a tool either renders into an App
+// view (UI) or declares its callers without one (Visibility). Calling both is
+// a loud error at Register.
 func (b *Builder[In, Out]) UI(resourceName string, visibility ...string) *Builder[In, Out] {
-	b.uiResource = resourceName
-	b.uiVisibility = visibility
+	b.ui.setUI(resourceName, visibility)
+	return b
+}
+
+// Visibility declares who may call the tool — VisibilityModel, VisibilityApp,
+// or both — WITHOUT linking it to an App view. At Register the builder emits
+// _meta.ui.visibility alone: no _meta.ui.resourceUri and never the deprecated
+// flat tool-UI key, whatever Options.EmitLegacyToolUIMeta says (D-207). No App
+// needs to be registered.
+//
+// Use it for an agent-facing tool that has nothing useful to show inline but
+// that a same-server App may still call. A host that renders MCP Apps embeds
+// the App for a tool result only when the tool carries a resourceUri, so the
+// model's call stays a plain text/structured result; a host lets an App call a
+// tool only when its visibility includes VisibilityApp, so the App keeps
+// working. A tool whose result IS meant to render inline uses UI instead.
+//
+//	tool.New[In, Out]("list_campaigns").
+//		Visibility(tool.VisibilityModel, tool.VisibilityApp) // agent + App, no inline view
+//
+// At least one value is required, and each must be VisibilityModel or
+// VisibilityApp. Calling Visibility with no values, with an unknown value, or
+// together with UI is a loud error at Register, and the tool is not installed.
+func (b *Builder[In, Out]) Visibility(visibility ...string) *Builder[In, Out] {
+	b.ui.setVisibility(visibility)
 	return b
 }
 
@@ -106,7 +133,7 @@ func (b *Builder[In, Out]) ContinuationHandler(h ContinuationHandler[In, Out]) *
 // UIResource reports the ui:// resource name set by UI, or "" if none. It is the
 // read seam Phase 06's manifest and Phase 09's Apps layer use to discover the
 // tool-to-UI wiring.
-func (b *Builder[In, Out]) UIResource() string { return b.uiResource }
+func (b *Builder[In, Out]) UIResource() string { return b.ui.resource }
 
 // Name reports the tool's wire name.
 func (b *Builder[In, Out]) Name() string { return b.name }
@@ -143,6 +170,12 @@ func (b *Builder[In, Out]) Register(s *server.Server) error {
 	if b.handler == nil && b.continuationHandler == nil {
 		return fmt.Errorf("dockyard/runtime/tool: tool %q has no handler", b.name)
 	}
+	// Resolve _meta.ui before anything is built, so a misdeclared UI link or
+	// visibility fails Register without installing the tool.
+	meta, err := b.ui.meta(s, "tool", b.name)
+	if err != nil {
+		return err
+	}
 
 	in, out, err := b.Schemas()
 	if err != nil {
@@ -162,39 +195,80 @@ func (b *Builder[In, Out]) Register(s *server.Server) error {
 	}
 	b.runtime = rt
 
-	def := server.ToolDef{Name: b.name, Description: b.description}
+	def := server.ToolDef{Name: b.name, Description: b.description, Meta: meta}
+	if err := server.AddToolWithSchemasMRTR(s, def, in, out, rt.serve); err != nil {
+		return fmt.Errorf("dockyard/runtime/tool: register tool %q: %w", b.name, err)
+	}
+	return nil
+}
 
+// uiDecl is the _meta.ui declaration a builder accumulates: either an App view
+// link (UI — resourceUri plus optional visibility) or a view-less caller
+// declaration (Visibility — visibility only, D-207). The two are mutually
+// exclusive; uiSet / visibilitySet record which were called, so the conflict
+// is reported whatever the call order.
+type uiDecl struct {
+	resource      string
+	uiVisibility  []string
+	uiSet         bool
+	visibility    []string
+	visibilitySet bool
+}
+
+func (d *uiDecl) setUI(resourceName string, visibility []string) {
+	d.resource = resourceName
+	d.uiVisibility = visibility
+	d.uiSet = true
+}
+
+func (d *uiDecl) setVisibility(visibility []string) {
+	d.visibility = append([]string(nil), visibility...)
+	d.visibilitySet = true
+}
+
+// meta resolves the declaration into the tool definition's _meta (nil when the
+// tool declares neither). kind ("tool" / "content tool") and name only shape
+// the error text.
+func (d *uiDecl) meta(s *server.Server, kind, name string) (map[string]any, error) {
+	if d.uiSet && d.visibilitySet {
+		return nil, fmt.Errorf("dockyard/runtime/tool: %s %q: .UI(%q) and .Visibility(...) are mutually exclusive — "+
+			".UI links an App view (and takes visibility itself); .Visibility declares the callers of a tool "+
+			"that renders no view", kind, name, d.resource)
+	}
+	if d.visibilitySet {
+		meta, err := apps.ToolVisibilityMeta(d.visibility...)
+		if err != nil {
+			return nil, fmt.Errorf("dockyard/runtime/tool: %s %q: .Visibility: %w", kind, name, err)
+		}
+		return meta, nil
+	}
 	// When the tool declares a UI link, resolve the App's name to its ui://
 	// URI and emit _meta.ui on the tool definition (RFC §7.1; D-173). The App
 	// must already be registered (apps.Register before tool registration) — an
 	// unresolved name is a loud error, never a silently dropped link (the trap
 	// that pre-D-173 .UI() fell into).
-	if b.uiResource != "" {
-		link, ok := s.AppLinkByName(b.uiResource)
-		if !ok {
-			return fmt.Errorf("dockyard/runtime/tool: tool %q: .UI(%q) references no registered App — "+
-				"register the App with apps.Register before registering the tool", b.name, b.uiResource)
-		}
-		meta, err := apps.ToolMetaFor(apps.ToolLink{
-			ResourceURI: link.URI,
-			Visibility:  b.uiVisibility,
-			// Thread the server-level opt-in (Options.EmitLegacyToolUIMeta;
-			// D-177) so a host that still reads the deprecated flat tool-UI
-			// _meta key gets it alongside the nested form. Default off —
-			// RFC-compliant nested-only output. The flat key's literal lives
-			// only in internal/protocolcodec (P3).
-			EmitLegacyResourceURI: s.EmitLegacyToolUIMeta(),
-		})
-		if err != nil {
-			return fmt.Errorf("dockyard/runtime/tool: tool %q: wire _meta.ui: %w", b.name, err)
-		}
-		def.Meta = meta
+	if d.resource == "" {
+		return nil, nil
 	}
-
-	if err := server.AddToolWithSchemasMRTR(s, def, in, out, rt.serve); err != nil {
-		return fmt.Errorf("dockyard/runtime/tool: register tool %q: %w", b.name, err)
+	link, ok := s.AppLinkByName(d.resource)
+	if !ok {
+		return nil, fmt.Errorf("dockyard/runtime/tool: %s %q: .UI(%q) references no registered App — "+
+			"register the App with apps.Register before registering the tool", kind, name, d.resource)
 	}
-	return nil
+	meta, err := apps.ToolMetaFor(apps.ToolLink{
+		ResourceURI: link.URI,
+		Visibility:  d.uiVisibility,
+		// Thread the server-level opt-in (Options.EmitLegacyToolUIMeta;
+		// D-177) so a host that still reads the deprecated flat tool-UI
+		// _meta key gets it alongside the nested form. Default off —
+		// RFC-compliant nested-only output. The flat key's literal lives
+		// only in internal/protocolcodec (P3).
+		EmitLegacyResourceURI: s.EmitLegacyToolUIMeta(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("dockyard/runtime/tool: %s %q: wire _meta.ui: %w", kind, name, err)
+	}
+	return meta, nil
 }
 
 // Flags reports the routing flags — oversized outputs, misrouted UI payloads —

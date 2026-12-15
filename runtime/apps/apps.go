@@ -263,13 +263,62 @@ func (l ToolLink) validate() error {
 		return fmt.Errorf("%w: ToolLink.ResourceURI %q must use the %q scheme",
 			ErrInvalidApp, l.ResourceURI, uiScheme)
 	}
-	for _, v := range l.Visibility {
+	return validateVisibility("ToolLink.Visibility", l.Visibility)
+}
+
+// validateVisibility rejects any visibility value other than VisibilityModel /
+// VisibilityApp. field names the offending input in the error.
+func validateVisibility(field string, visibility []string) error {
+	for _, v := range visibility {
 		if v != VisibilityModel && v != VisibilityApp {
-			return fmt.Errorf("%w: ToolLink.Visibility %q must be %q or %q",
-				ErrInvalidApp, v, VisibilityModel, VisibilityApp)
+			return fmt.Errorf("%w: %s %q must be %q or %q",
+				ErrInvalidApp, field, v, VisibilityModel, VisibilityApp)
 		}
 	}
 	return nil
+}
+
+// ToolVisibilityMeta builds the tool-definition _meta map for a tool that
+// declares WHO may call it but renders no App view: it carries
+// _meta.ui.visibility only — no _meta.ui.resourceUri, and never the deprecated
+// flat tool-UI key (D-207). The MCP Apps spec makes both McpUiToolMeta fields
+// optional, so a visibility-only _meta.ui is spec-valid.
+//
+// It is the view-less sibling of ToolMetaFor. Use it for an agent-facing tool
+// that a same-server App may also call (visibility includes VisibilityApp) but
+// that has nothing useful to show inline: a host renders an App for a tool
+// result only when the tool carries a resourceUri, while a host decides whether
+// an App may call a tool from its visibility alone.
+//
+// At least one value is required — an empty list would emit nothing and leave
+// visibility to the host default, which is what omitting _meta.ui already
+// does — and each value must be VisibilityModel or VisibilityApp. Either
+// violation returns an error wrapping ErrInvalidApp.
+//
+//	meta, err := apps.ToolVisibilityMeta(apps.VisibilityModel, apps.VisibilityApp)
+//	server.AddToolWithSchemas(s, server.ToolDef{Name: "x", Meta: meta}, ...)
+func ToolVisibilityMeta(visibility ...string) (map[string]any, error) {
+	if len(visibility) == 0 {
+		return nil, fmt.Errorf("%w: tool visibility needs at least one of %q / %q",
+			ErrInvalidApp, VisibilityModel, VisibilityApp)
+	}
+	if err := validateVisibility("tool visibility", visibility); err != nil {
+		return nil, err
+	}
+	codec := protocolcodec.CodecFor(protocolcodec.VersionApps20260126)
+	// No ResourceURI: the codec emits the nested {visibility} object alone,
+	// and its legacy flat key is written only alongside a resourceUri.
+	meta, err := codec.EncodeAppsToolMeta(nil, protocolcodec.AppsToolMeta{
+		Visibility: append([]string(nil), visibility...),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("dockyard/runtime/apps: encode tool visibility _meta: %w", err)
+	}
+	out, err := normalizeMeta(meta)
+	if err != nil {
+		return nil, fmt.Errorf("dockyard/runtime/apps: normalize tool visibility _meta: %w", err)
+	}
+	return out, nil
 }
 
 // ToolMetaFor builds the tool-definition _meta map carrying _meta.ui for link

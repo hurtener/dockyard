@@ -67,6 +67,38 @@ return tool.New[contracts.CreateChartInput, contracts.CreateChartOutput]("create
     Register(srv)
 ```
 
+## Tools the App calls but that have no view: `.Visibility(...)`
+
+A host that renders MCP Apps embeds the App for every call to a tool that
+carries `_meta.ui.resourceUri` — including calls the agent makes. An
+agent-facing tool whose result has nothing useful to show inline should not
+carry that link. Declare who may call it without a view:
+
+```go
+return tool.New[contracts.ListCampaignsInput, contracts.ListCampaignsOutput]("list_campaigns").
+    Describe("List campaigns and their status.").
+    Visibility(tool.VisibilityModel, tool.VisibilityApp). // agent + App, no inline view
+    Handler(handlers.ListCampaigns).
+    Register(srv)
+```
+
+The tool definition carries `_meta.ui.visibility` only (no `resourceUri`, and
+never the flat key below). The agent's call returns a plain result; the App can
+still call the tool, because a host gates App-initiated calls on a visibility
+that includes `app`. No App has to be registered for it, and its manifest
+entry omits `ui:`.
+
+| Builder call | `_meta.ui` on the tool | Use for |
+| --- | --- | --- |
+| `.UI(appName)` | `{resourceUri}` | a result meant to render inline |
+| `.UI(appName, tool.VisibilityApp)` | `{resourceUri, visibility: [app]}` | an App-only action |
+| `.Visibility(tool.VisibilityModel, tool.VisibilityApp)` | `{visibility: [model, app]}` | an agent-facing tool the App also calls |
+
+`.UI` and `.Visibility` are mutually exclusive; calling both, calling
+`.Visibility()` with no values, or passing a value other than
+`tool.VisibilityModel` / `tool.VisibilityApp` fails loudly at `Register`.
+([D-207](/reference/decisions))
+
 ## Embed + register
 
 ```go

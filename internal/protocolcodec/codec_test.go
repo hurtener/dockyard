@@ -27,6 +27,10 @@ func TestAppsToolMeta_RoundTrip(t *testing.T) {
 			ResourceURI: "ui://weather/dashboard",
 			Visibility:  []string{VisibilityModel, VisibilityApp},
 		}},
+		// A view-less tool that declares its callers only (D-207).
+		{"visibility only, no resourceURI", AppsToolMeta{
+			Visibility: []string{VisibilityModel, VisibilityApp},
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

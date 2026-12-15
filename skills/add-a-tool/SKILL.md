@@ -156,6 +156,13 @@ func registerTools(srv *server.Server) error {
 For a tool that drives a UI (an MCP App), add `.UI("<app-name>")` after
 `.Describe(...)` — see the `attach-a-ui-resource` skill.
 
+For an agent-facing tool that has nothing useful to show inline but that the
+App may also call, use `.Visibility(tool.VisibilityModel, tool.VisibilityApp)`
+instead of `.UI(...)`: it emits `_meta.ui.visibility` without a
+`resourceUri`, so the host does not embed the App on every agent call, and
+the App can still invoke the tool. Leave `ui:` off its manifest entry. `.UI`
+and `.Visibility` are mutually exclusive (a loud `Register` error).
+
 For a tool that runs as a long-running task, see the `approval-flows`
 template (`task_support: required` in the manifest, and the handler
 exercises the `TaskHandle` API).
